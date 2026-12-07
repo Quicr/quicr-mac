@@ -542,7 +542,7 @@ final class TestCallController: XCTestCase {
         XCTAssertEqual(handlers.keys.first, ftn2)
 
         // Resubscribe.
-        try controller.subscribe(set: factoryCreated!, profile: profile1, factory: factory, publisherInitiated: nil)
+        try controller.subscribe(set: factoryCreated!, profile: profile1, factory: factory, publisherInitiated: false)
         // Subscribe track should have been called.
         XCTAssert(self.assertFtnEquality(subscribed, rhs: [ftn1]))
 
@@ -551,6 +551,30 @@ final class TestCallController: XCTestCase {
         XCTAssertEqual(handlers.count, 2)
         let ftns2 = handlers.map { $0.key }
         XCTAssert(self.assertFtnEquality(ftns2, rhs: [ftn1, ftn2]))
+    }
+
+    func testPublisherInitiatedTracksArePreparedWithoutSendingSubscribe() async throws {
+        let profile = Profile(qualityProfile: "h264", expiry: nil, priorities: nil, namespace: ["video"])
+        let details = ManifestSubscription(mediaType: "video",
+                                           sourceName: "test",
+                                           sourceID: "source",
+                                           label: "Video",
+                                           participantId: .init(1),
+                                           profileSet: .init(type: "video", profiles: [profile]))
+        let client = MockClient(publish: { _ in },
+                                unpublish: { _ in },
+                                subscribe: { _ in XCTFail("Inbound PUBLISH must not send SUBSCRIBE") },
+                                unsubscribe: { _ in },
+                                fetch: { _ in },
+                                fetchCancel: { _ in })
+        let controller = MoqCallController(endpointUri: "1", client: client, submitter: nil) {}
+        try await controller.connect()
+
+        let set = try controller.subscribeToSet(details: details,
+                                                factory: MockSubscriptionFactory { _ in },
+                                                subscribeType: .publisherInitiated)
+
+        XCTAssertNotNil(set.getHandlers()[try FullTrackName(namespace: ["video"], name: "")])
     }
 
     func testSubscribeNamespaceHandlerAlter() async throws {
@@ -571,7 +595,7 @@ final class TestCallController: XCTestCase {
         try await controller.connect()
 
         let handler = QSubscribeNamespaceHandler(namespacePrefix: NamespacePrefix(["namespace"]),
-                                                 statusChangedCallback: { _, _, _ in })
+                                                 statusChangedCallback: { _, _ in })
         try controller.subscribeNamespace(handler)
         XCTAssert(subscribedHandler === handler.handler)
     }
@@ -607,7 +631,7 @@ final class TestCallController: XCTestCase {
         // Subscribe a namespace handler.
         let nsHandler = QSubscribeNamespaceHandler(
             namespacePrefix: prefix,
-            statusChangedCallback: { _, _, _ in })
+            statusChangedCallback: { _, _ in })
         try controller.subscribeNamespace(nsHandler)
 
         // Simulate publishReceived from the "C++ side" with the ObjC handler.

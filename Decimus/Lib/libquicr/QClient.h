@@ -9,8 +9,8 @@
 #include "quicr/session_callbacks.h"
 #include "quicr/config.h"
 
+#include <map>
 #include <mutex>
-#include <unordered_map>
 
 class QClient final : public quicr::Session::ClientCallbacks
 {
@@ -24,14 +24,14 @@ public:
                         const quicr::ConnectionMetrics& metrics) override;
     quicr::Reply<const quicr::PublishResponse, quicr::PublishErrorCode> PublishReceived(
         const std::shared_ptr<quicr::Session>& session,
-        unsigned long long request_id,
+        const quicr::RequestInfo& request,
         const quicr::PublishAttributes& attributes,
         std::weak_ptr<quicr::SubscribeNamespaceHandler> sub_ns_handler) override;
 
 
     void SetCallbacks(id<QClientCallbacks> callbacks);
     id<QClientCallbacks> GetCallbacks() const { return _callbacks; }
-    void ResolvePublish(uint64_t request_id,
+    void ResolvePublish(const quicr::RequestInfo& request,
                         const quicr::PublishOkAttributes& attributes,
                         std::shared_ptr<quicr::SubscribeTrackHandler> handler,
                         bool accepted);
@@ -40,9 +40,15 @@ public:
 private:
     using PublishReply = quicr::Reply<const quicr::PublishResponse, quicr::PublishErrorCode>;
 
+    struct PendingPublish {
+        std::weak_ptr<quicr::Session> session;
+        quicr::PublishAttributes attributes;
+        PublishReply::CompletionType completion;
+    };
+
     __weak id<QClientCallbacks> _callbacks;
     std::mutex pending_publishes_mutex_;
-    std::unordered_map<uint64_t, PublishReply::CompletionType> pending_publishes_;
+    std::map<quicr::RequestInfo, PendingPublish> pending_publishes_;
 };
 
 

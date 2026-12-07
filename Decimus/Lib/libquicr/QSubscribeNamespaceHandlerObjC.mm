@@ -16,14 +16,7 @@ QSubscribeNamespaceHandler::QSubscribeNamespaceHandler(const quicr::TrackNamespa
 void QSubscribeNamespaceHandler::StatusChanged(Status status)
 {
     if (_callbacks) {
-        QSubscribeNamespaceErrorCode errorCode = QSubscribeNamespaceErrorCode::kQSubscribeNamespaceErrorCodeOK;
-        if (status == Status::kError) {
-            auto error = GetError();
-            if (error.has_value()) {
-                errorCode = static_cast<QSubscribeNamespaceErrorCode>(error->reason_code);
-            }
-        }
-        [_callbacks statusChanged:static_cast<QSubscribeNamespaceHandlerStatus>(status) errorCode:errorCode];
+        [_callbacks statusChanged:static_cast<QSubscribeNamespaceHandlerStatus>(status)];
     }
     quicr::SubscribeNamespaceHandler::StatusChanged(status);
 }

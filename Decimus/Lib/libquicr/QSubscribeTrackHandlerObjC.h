@@ -38,8 +38,6 @@
 -(void)setRendezvousTimeout:(uint32_t) timeoutMs;
 -(void)pause;
 -(void)resume;
--(void)setReceivedTrackAlias:(uint64_t) trackAlias;
--(void)setRequestId:(uint64_t) requestId;
 typedef void (*NewGroupCallback)(void* _Nonnull);
 
 @end

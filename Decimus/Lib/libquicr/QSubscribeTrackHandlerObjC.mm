@@ -105,18 +105,6 @@
     handlerPtr->Resume();
 }
 
--(void) setReceivedTrackAlias:(uint64_t)trackAlias
-{
-    assert(handlerPtr);
-    handlerPtr->SetReceivedTrackAlias(trackAlias);
-}
-
--(void) setRequestId:(uint64_t)requestId
-{
-    assert(handlerPtr);
-    handlerPtr->SetRequestId(requestId);
-}
-
 @end
 
 // C++
