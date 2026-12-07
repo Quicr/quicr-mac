@@ -12,12 +12,15 @@ private final class MockEncoder: VideoEncoder, @unchecked Sendable {
     private let callback: WriteCallback
     private var encodedCallback: VideoEncoder.EncodedCallback?
     private var userData: UnsafeRawPointer?
+    /// The `forceKeyFrame` value of every write, in order.
+    private(set) var writes: [Bool] = []
 
-    init(_ writeCallback: @escaping WriteCallback) {
+    init(_ writeCallback: @escaping WriteCallback = { _, _, _ in }) {
         self.callback = writeCallback
     }
 
     func write(sample: CMSampleBuffer, timestamp: Date, forceKeyFrame: Bool) throws {
+        self.writes.append(forceKeyFrame)
         self.callback(sample, timestamp, forceKeyFrame)
     }
 
@@ -35,11 +38,19 @@ private final class MockEncoder: VideoEncoder, @unchecked Sendable {
 /// Test double for ``MoQSink`` — lets tests drive status and observe publish calls.
 final class MockSink: MoQSink, @unchecked Sendable {
     typealias PublishCallback = (_ groupId: UInt64, _ objectId: UInt64) -> Void
+    struct Published {
+        let groupId: UInt64
+        let subgroupId: UInt64
+        let objectId: UInt64
+    }
 
     let fullTrackName: FullTrackName
     var mockCanPublish = false
     var onPublish: PublishCallback?
     var publishedData: Data?
+    /// The status returned from ``publishObject``. Only `.ok` publishes are recorded.
+    var publishStatus: QPublishObjectStatus = .ok
+    private(set) var published: [Published] = []
     private var onStatus: (@Sendable (QPublishTrackHandlerStatus) -> Void)?
 
     private var mockStatus: QPublishTrackHandlerStatus = .notConnected
@@ -66,7 +77,9 @@ final class MockSink: MoQSink, @unchecked Sendable {
                        extensions: HeaderExtensions?,
                        immutableExtensions: HeaderExtensions?,
                        streamHeaderProperties: QStreamHeaderProperties?) -> QPublishObjectStatus {
+        guard self.publishStatus == .ok else { return self.publishStatus }
         self.publishedData = data
+        self.published.append(.init(groupId: headers.groupId, subgroupId: headers.subgroupId, objectId: headers.objectId))
         self.onPublish?(headers.groupId, headers.objectId)
         return .ok
     }
@@ -78,11 +91,11 @@ enum TestError: Error {
     case noCamera
 }
 
-private func makeProfile() -> Profile {
+private func makeProfile(_ namespace: String = "") -> Profile {
     Profile(qualityProfile: "",
             expiry: [1, 2],
             priorities: [1, 2],
-            namespace: [""])
+            namespace: [namespace])
 }
 
 private func makeConfig(height: Int32) -> VideoCodecConfig {
@@ -94,38 +107,54 @@ private func makeConfig(height: Int32) -> VideoCodecConfig {
                      bitrateType: .average)
 }
 
-private func makePublication(encoder: MockEncoder,
-                             sink: MoQSink,
-                             height: Int32 = 1920,
-                             stagger: Bool = false,
-                             keyFrameOnUpdate: Bool = false,
-                             orientation: DecimusVideoRotation? = nil) throws -> H264Publication {
+private func makeStage(encoder: MockEncoder,
+                       height: Int32 = 1920,
+                       stagger: Bool = false,
+                       voiceActivity: SharedVoiceActivityState? = nil,
+                       vadRollSubgroup: Bool = false) throws -> VideoEncodeStage {
     guard let device = AVCaptureDevice.systemPreferredCamera else {
         throw TestError.noCamera
     }
-    let profile = makeProfile()
-    return try H264Publication(profile: profile,
-                               config: makeConfig(height: height),
-                               metricsSubmitter: nil,
-                               granularMetrics: false,
-                               encoderFactory: { callback, userData in
-                                encoder.setEncodedCallback(callback, userData: userData)
-                                return encoder
-                               },
-                               device: device,
-                               endpointId: "",
-                               relayId: "",
-                               stagger: stagger,
-                               verbose: true,
-                               keyFrameOnUpdate: keyFrameOnUpdate,
-                               sframeContext: nil,
-                               mediaInterop: false,
-                               appExtensionMode: .mutable,
-                               orientationProvider: { orientation },
-                               sink: sink)
+    return try VideoEncodeStage(config: makeConfig(height: height),
+                                device: device,
+                                encoderFactory: { callback, userData in
+                                    encoder.setEncodedCallback(callback, userData: userData)
+                                    return encoder
+                                },
+                                stagger: stagger,
+                                sharedVoiceActivity: voiceActivity,
+                                vadRollSubgroup: vadRollSubgroup,
+                                metricsSubmitter: nil,
+                                granularMetrics: false)
 }
 
-private func makeIDRFrame() throws -> CMSampleBuffer {
+private func makePublication(stage: VideoEncodeStage,
+                             sink: MoQSink,
+                             keyFrameOnUpdate: Bool = false,
+                             orientation: DecimusVideoRotation? = nil) throws -> H264Publication {
+    try H264Publication(profile: makeProfile(),
+                        stage: stage,
+                        metricsSubmitter: nil,
+                        granularMetrics: false,
+                        endpointId: "",
+                        relayId: "",
+                        verbose: true,
+                        keyFrameOnUpdate: keyFrameOnUpdate,
+                        sframeContext: nil,
+                        mediaInterop: false,
+                        appExtensionMode: .mutable,
+                        orientationProvider: { orientation },
+                        sink: sink)
+}
+
+private func makeSink(canPublish: Bool = true) throws -> MockSink {
+    let sink = MockSink(fullTrackName: try makeProfile().getFullTrackName())
+    sink.mockCanPublish = canPublish
+    return sink
+}
+
+/// An encoded frame from the test fixture, marked as IDR or not.
+private func makeFrame(idr: Bool) throws -> CMSampleBuffer {
     let fixture = try TopNH264Fixture.loadFromTestBundle()
     var format: CMFormatDescription?
     let buffers = try H264Utilities().depacketize(fixture.accessUnits[0].payload,
@@ -137,24 +166,33 @@ private func makeIDRFrame() throws -> CMSampleBuffer {
                                     numSamples: 1,
                                     sampleTimings: [],
                                     sampleSizes: [buffer.dataLength])
-    sample.sampleAttachments[0][.dependsOnOthers] = false
+    sample.sampleAttachments[0][.dependsOnOthers] = !idr
     return sample
+}
+
+/// A raw camera frame stand-in.
+private func makeCameraFrame() throws -> CMSampleBuffer {
+    try CMSampleBuffer(dataBuffer: nil,
+                       formatDescription: nil,
+                       numSamples: 1,
+                       sampleTimings: [],
+                       sampleSizes: [])
 }
 
 final class TestVideoPublication: XCTestCase {
     func testPublishesOrientationSEI() throws {
-        let encoder = MockEncoder { _, _, _ in }
-        let sink = MockSink(fullTrackName: try makeProfile().getFullTrackName())
+        let encoder = MockEncoder()
+        let sink = try makeSink()
+        let stage: VideoEncodeStage
         let publication: H264Publication
         do {
-            publication = try makePublication(encoder: encoder,
-                                              sink: sink,
-                                              orientation: .portraitUpsideDown)
+            stage = try makeStage(encoder: encoder)
+            publication = try makePublication(stage: stage, sink: sink, orientation: .portraitUpsideDown)
         } catch TestError.noCamera {
             throw XCTSkip("Can't test without a camera")
         }
 
-        encoder.emit(try makeIDRFrame())
+        encoder.emit(try makeFrame(idr: true))
 
         let published = try XCTUnwrap(sink.publishedData)
         var format: CMFormatDescription?
@@ -163,7 +201,8 @@ final class TestVideoPublication: XCTestCase {
             parsedOrientation = try? OrientationSei.parse(encoded: encoded, data: ApplicationH264SEIs())
         }
         XCTAssertEqual(parsedOrientation?.orientation, .portraitUpsideDown)
-        XCTAssertEqual(parsedOrientation?.verticalMirror, publication.device.position == .front)
+        XCTAssertEqual(parsedOrientation?.verticalMirror, stage.device.position == .front)
+        withExtendedLifetime(publication) {}
     }
 
     func testPublicationStartDelay() throws {
@@ -176,39 +215,33 @@ final class TestVideoPublication: XCTestCase {
         }
 
         let height: Int32 = 1080
-        let sink = MockSink(fullTrackName: try makeProfile().getFullTrackName())
-        sink.mockCanPublish = true
+        let sink = try makeSink()
+        let stage: VideoEncodeStage
         let publication: H264Publication
         do {
-            publication = try makePublication(encoder: mockEncoder,
-                                              sink: sink,
-                                              height: height,
-                                              stagger: true)
+            stage = try makeStage(encoder: mockEncoder, height: height, stagger: true)
+            publication = try makePublication(stage: stage, sink: sink)
         } catch TestError.noCamera {
-            _ = XCTSkip("Can't test without a camera")
-            return
+            throw XCTSkip("Can't test without a camera")
         }
 
-        // Mock sample.
-        let sample = try CMSampleBuffer(dataBuffer: nil,
-                                        formatDescription: nil,
-                                        numSamples: 1,
-                                        sampleTimings: [],
-                                        sampleSizes: [])
+        let sample = try makeCameraFrame()
 
         // Let's make the start time, now.
         let now = Date.now
         // This one should not fire.
-        publication.onFrame(sample, timestamp: now)
+        stage.onFrame(sample, timestamp: now)
 
         // This one still should not fire.
         let advancedLessThanHeight = now.addingTimeInterval(TimeInterval(height) / 1000 / 2)
-        publication.onFrame(sample, timestamp: advancedLessThanHeight)
+        stage.onFrame(sample, timestamp: advancedLessThanHeight)
 
         // This one should.
         let advancedMoreThanHeight = now.addingTimeInterval(TimeInterval(height) / 1000)
         shouldFire = true
-        publication.onFrame(sample, timestamp: advancedMoreThanHeight)
+        stage.onFrame(sample, timestamp: advancedMoreThanHeight)
+        XCTAssertEqual(mockEncoder.writes.count, 1)
+        withExtendedLifetime(publication) {}
     }
 }
 
@@ -218,22 +251,19 @@ final class TestVideoPublication: XCTestCase {
         guard AVCaptureDevice.systemPreferredCamera != nil else { return }
         try await confirmation(expectedCount: 2) { confirmation in
             let encoder = MockEncoder { _, _, _ in confirmation() }
-            let sink = MockSink(fullTrackName: try makeProfile().getFullTrackName())
-            let publication = try makePublication(encoder: encoder, sink: sink)
-            let sample = try CMSampleBuffer(dataBuffer: nil,
-                                            formatDescription: nil,
-                                            numSamples: 1,
-                                            sampleTimings: [],
-                                            sampleSizes: [])
+            let sink = try makeSink(canPublish: false)
+            let stage = try makeStage(encoder: encoder)
+            let publication = try makePublication(stage: stage, sink: sink)
+            let sample = try makeCameraFrame()
             let startDate = Date.now
             // When canPublish is false, onFrame should not encode
-            sink.mockCanPublish = false
-            publication.onFrame(sample, timestamp: startDate)
+            stage.onFrame(sample, timestamp: startDate)
             // When canPublish is true, onFrame should encode (confirmation #1)
             sink.mockCanPublish = true
-            publication.onFrame(sample, timestamp: startDate)
+            stage.onFrame(sample, timestamp: startDate)
             // Still true, should encode again (confirmation #2)
-            publication.onFrame(sample, timestamp: startDate)
+            stage.onFrame(sample, timestamp: startDate)
+            withExtendedLifetime(publication) {}
         }
     }
 
@@ -255,43 +285,207 @@ final class TestVideoPublication: XCTestCase {
                 #expect(keyFrame == (status == toSet))
                 confirmation()
             }
+            let sink = try makeSink()
+            let stage = try makeStage(encoder: encoder)
+            let publication = try makePublication(stage: stage, sink: sink, keyFrameOnUpdate: true)
+            let sample = try makeCameraFrame()
 
-            var lastObjectId: UInt64?
-            let sink = MockSink(fullTrackName: try makeProfile().getFullTrackName())
-            sink.onPublish = { _, objectId in
-                // When this is a key frame, object ID should be 0.
-                if status == toSet {
-                    #expect(lastObjectId != 0)
-                    #expect(objectId == 0)
-                }
-                lastObjectId = objectId
-            }
-            // Enable publishing for all frames in this test
-            sink.mockCanPublish = true
+            // Establish the stream, so the publication isn't waiting on its first keyframe.
+            encoder.emit(try makeFrame(idr: true))
 
-            let publication = try makePublication(encoder: encoder,
-                                                  sink: sink,
-                                                  keyFrameOnUpdate: true)
-
-            let sample = try CMSampleBuffer(dataBuffer: nil,
-                                            formatDescription: nil,
-                                            numSamples: 1,
-                                            sampleTimings: [],
-                                            sampleSizes: [])
             // pframe.
             status = .ok
             sink.fireStatus(status!)
-            publication.onFrame(sample, timestamp: .now)
+            stage.onFrame(sample, timestamp: .now)
 
             // key frame.
             status = toSet
             sink.fireStatus(status!)
-            publication.onFrame(sample, timestamp: .now)
+            stage.onFrame(sample, timestamp: .now)
 
             // pframe.
             status = .ok
             sink.fireStatus(status!)
-            publication.onFrame(sample, timestamp: .now)
+            stage.onFrame(sample, timestamp: .now)
+            withExtendedLifetime(publication) {}
         }
+    }
+
+    @Test("Two publications share one encode")
+    func twoPublicationsShareOneEncode() throws {
+        guard AVCaptureDevice.systemPreferredCamera != nil else { return }
+        let encoder = MockEncoder()
+        let stage = try makeStage(encoder: encoder)
+        let sinkA = try makeSink()
+        let sinkB = try makeSink()
+        let pubA = try makePublication(stage: stage, sink: sinkA)
+        let pubB = try makePublication(stage: stage, sink: sinkB)
+
+        stage.onFrame(try makeCameraFrame(), timestamp: .now)
+        #expect(encoder.writes.count == 1)
+
+        encoder.emit(try makeFrame(idr: true))
+        #expect(sinkA.publishedData != nil)
+        #expect(sinkA.publishedData == sinkB.publishedData)
+        withExtendedLifetime((pubA, pubB)) {}
+    }
+
+    @Test("Keyframe request from one publication forces a shared keyframe")
+    func keyFrameRequestFromOneForcesSharedKeyFrame() throws {
+        guard AVCaptureDevice.systemPreferredCamera != nil else { return }
+        let encoder = MockEncoder()
+        let stage = try makeStage(encoder: encoder)
+        let sinkA = try makeSink()
+        let sinkB = try makeSink()
+        let pubA = try makePublication(stage: stage, sink: sinkA)
+        let pubB = try makePublication(stage: stage, sink: sinkB)
+
+        sinkA.fireStatus(.newGroupRequested)
+        stage.onFrame(try makeCameraFrame(), timestamp: .now)
+        stage.onFrame(try makeCameraFrame(), timestamp: .now)
+        #expect(encoder.writes == [true, false])
+        withExtendedLifetime((pubA, pubB)) {}
+    }
+
+    @Test("Resumed publication waits for an IDR")
+    func resumedPublicationWaitsForIDR() throws {
+        guard AVCaptureDevice.systemPreferredCamera != nil else { return }
+        let encoder = MockEncoder()
+        let stage = try makeStage(encoder: encoder)
+        let sinkA = try makeSink()
+        let sinkB = try makeSink()
+        let pubA = try makePublication(stage: stage, sink: sinkA)
+        let pubB = try makePublication(stage: stage, sink: sinkB)
+
+        encoder.emit(try makeFrame(idr: true))
+        #expect(sinkA.published.count == 1)
+        #expect(sinkB.published.count == 1)
+
+        sinkB.mockCanPublish = false
+        encoder.emit(try makeFrame(idr: false))
+        #expect(sinkA.published.count == 2)
+        #expect(sinkB.published.count == 1)
+
+        sinkB.mockCanPublish = true
+        encoder.emit(try makeFrame(idr: false))
+        #expect(sinkA.published.count == 3)
+        #expect(sinkB.published.count == 1)
+        stage.onFrame(try makeCameraFrame(), timestamp: .now)
+        #expect(encoder.writes.last == true)
+
+        encoder.emit(try makeFrame(idr: true))
+        #expect(sinkB.published.count == 2)
+        #expect(sinkB.published.last?.objectId == 0)
+        withExtendedLifetime((pubA, pubB)) {}
+    }
+
+    @Test("A lone paused publication resumes on a keyframe")
+    func pausedSinglePublicationResumesOnKeyFrame() throws {
+        guard AVCaptureDevice.systemPreferredCamera != nil else { return }
+        let encoder = MockEncoder()
+        let stage = try makeStage(encoder: encoder)
+        let sink = try makeSink()
+        let publication = try makePublication(stage: stage, sink: sink)
+
+        sink.fireStatus(.ok)
+        stage.onFrame(try makeCameraFrame(), timestamp: .now)
+        encoder.emit(try makeFrame(idr: true))
+        stage.onFrame(try makeCameraFrame(), timestamp: .now)
+        encoder.emit(try makeFrame(idr: false))
+        #expect(sink.published.count == 2)
+
+        // Paused: nothing is encoded.
+        sink.mockCanPublish = false
+        sink.fireStatus(.paused)
+        stage.onFrame(try makeCameraFrame(), timestamp: .now)
+        #expect(encoder.writes.count == 2)
+
+        // Resumed: the next encode is a keyframe, and nothing publishes until it arrives.
+        sink.mockCanPublish = true
+        sink.fireStatus(.ok)
+        stage.onFrame(try makeCameraFrame(), timestamp: .now)
+        #expect(encoder.writes.last == true)
+        encoder.emit(try makeFrame(idr: false))
+        #expect(sink.published.count == 2)
+        encoder.emit(try makeFrame(idr: true))
+        #expect(sink.published.count == 3)
+        #expect(sink.published.last?.objectId == 0)
+        withExtendedLifetime(publication) {}
+    }
+
+    @Test("Publish failure requests a keyframe")
+    func publishFailureRequestsKeyFrame() throws {
+        guard AVCaptureDevice.systemPreferredCamera != nil else { return }
+        let encoder = MockEncoder()
+        let stage = try makeStage(encoder: encoder)
+        let sinkA = try makeSink()
+        let pubA = try makePublication(stage: stage, sink: sinkA)
+
+        encoder.emit(try makeFrame(idr: true))
+        #expect(sinkA.published.count == 1)
+
+        sinkA.publishStatus = .internalError
+        encoder.emit(try makeFrame(idr: false))
+        #expect(sinkA.published.count == 1)
+
+        sinkA.publishStatus = .ok
+        stage.onFrame(try makeCameraFrame(), timestamp: .now)
+        #expect(encoder.writes.last == true)
+
+        encoder.emit(try makeFrame(idr: false))
+        #expect(sinkA.published.count == 1)
+        encoder.emit(try makeFrame(idr: true))
+        #expect(sinkA.published.count == 2)
+        #expect(sinkA.published.last?.objectId == 0)
+        withExtendedLifetime(pubA) {}
+    }
+
+    @Test("VAD fall rolls the subgroup for every publication")
+    func vadFallRollsSubgroupForAll() throws {
+        guard AVCaptureDevice.systemPreferredCamera != nil else { return }
+        let encoder = MockEncoder()
+        let voiceActivity = SharedVoiceActivityState()
+        let stage = try makeStage(encoder: encoder, voiceActivity: voiceActivity, vadRollSubgroup: true)
+        let sinkA = try makeSink()
+        let sinkB = try makeSink()
+        let pubA = try makePublication(stage: stage, sink: sinkA)
+        let pubB = try makePublication(stage: stage, sink: sinkB)
+
+        voiceActivity.postActivity(.speechStart)
+        stage.onFrame(try makeCameraFrame(), timestamp: .now)
+        #expect(encoder.writes.last == true)
+        encoder.emit(try makeFrame(idr: true))
+
+        voiceActivity.postActivity(.speechEnd)
+        stage.onFrame(try makeCameraFrame(), timestamp: .now)
+        #expect(encoder.writes.last == false)
+        encoder.emit(try makeFrame(idr: false))
+
+        #expect(sinkA.published.last?.subgroupId == 1)
+        #expect(sinkB.published.last?.subgroupId == 1)
+        withExtendedLifetime((pubA, pubB)) {}
+    }
+
+    @Test("Released publication stops being fed")
+    func releasedPublicationStopsBeingFed() throws {
+        guard AVCaptureDevice.systemPreferredCamera != nil else { return }
+        let encoder = MockEncoder()
+        let stage = try makeStage(encoder: encoder)
+        let sinkA = try makeSink()
+        var pubA: H264Publication? = try makePublication(stage: stage, sink: sinkA)
+        weak var weakB: H264Publication?
+        try {
+            let pubB = try makePublication(stage: stage, sink: try makeSink())
+            weakB = pubB
+        }()
+        #expect(weakB == nil)
+
+        encoder.emit(try makeFrame(idr: true))
+        #expect(sinkA.published.count == 1)
+
+        pubA = nil
+        stage.onFrame(try makeCameraFrame(), timestamp: .now)
+        #expect(encoder.writes.isEmpty)
+        withExtendedLifetime(pubA) {}
     }
 }

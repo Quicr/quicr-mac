@@ -9,7 +9,6 @@ extension H264Publication {
         let name = "VideoPublication"
         let tags: [String: String]
         private let bytes = Atomic<UInt64>(0)
-        private let pixels = Atomic<UInt64>(0)
         private let publishedFrames = Atomic<UInt64>(0)
 
         init(namespace: QuicrNamespace) {
@@ -26,16 +25,6 @@ extension H264Publication {
                 assert(age != nil)
                 record(field: "publishedAge", value: age as AnyObject, timestamp: metricsTimestamp)
             }
-        }
-
-        func sentPixels(sent: UInt64, timestamp: Date?) {
-            let val = pixels.wrappingAdd(sent, ordering: .relaxed).newValue
-            record(field: "sentPixels", value: val as AnyObject, timestamp: timestamp)
-        }
-
-        func age(age: TimeInterval, presentationTimestamp: TimeInterval, metricsTimestamp: Date) {
-            let tags = ["timestamp": "\(presentationTimestamp)"]
-            record(field: "age", value: age as AnyObject, timestamp: metricsTimestamp, tags: tags)
         }
 
         func encoded(age: TimeInterval, timestamp: Date) {

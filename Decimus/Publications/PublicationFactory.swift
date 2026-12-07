@@ -177,32 +177,34 @@ class PublicationFactoryImpl: PublicationFactory {
                 defaultTTL: UInt32(try profile.getTTL(index: 0))
             )
 
-            let publication = try H264Publication(profile: profile,
-                                                  config: config,
-                                                  metricsSubmitter: metricsSubmitter,
-                                                  granularMetrics: self.granularMetrics,
-                                                  encoderFactory: encoderFactory,
-                                                  device: device,
-                                                  endpointId: endpointId,
-                                                  relayId: relayId,
-                                                  stagger: self.stagger,
-                                                  verbose: self.verbose,
-                                                  keyFrameOnUpdate: self.keyFrameOnUpdate,
-                                                  sframeContext: self.sframeContext,
-                                                  mediaInterop: self.mediaInterop,
-                                                  appExtensionMode: self.appExtensionMode,
-                                                  orientationProvider: {
-                                                    #if os(iOS) && !targetEnvironment(macCatalyst)
-                                                    UIDevice.current.orientation.videoOrientation
-                                                    #else
-                                                    nil
-                                                    #endif
-                                                  },
-                                                  sharedVoiceActivity: self.voiceActivity?.sharedVoiceActivity,
-                                                  vadRollSubgroup: self.voiceActivity?.vadRollSubgroup ?? false,
-                                                  sink: sink)
-            try captureManager.addInput(publication)
-            return publication
+            let stage = try VideoEncodeStage(config: config,
+                                             device: device,
+                                             encoderFactory: encoderFactory,
+                                             stagger: self.stagger,
+                                             sharedVoiceActivity: self.voiceActivity?.sharedVoiceActivity,
+                                             vadRollSubgroup: self.voiceActivity?.vadRollSubgroup ?? false,
+                                             metricsSubmitter: metricsSubmitter,
+                                             granularMetrics: self.granularMetrics)
+            try captureManager.addInput(stage)
+            return try H264Publication(profile: profile,
+                                       stage: stage,
+                                       metricsSubmitter: metricsSubmitter,
+                                       granularMetrics: self.granularMetrics,
+                                       endpointId: endpointId,
+                                       relayId: relayId,
+                                       verbose: self.verbose,
+                                       keyFrameOnUpdate: self.keyFrameOnUpdate,
+                                       sframeContext: self.sframeContext,
+                                       mediaInterop: self.mediaInterop,
+                                       appExtensionMode: self.appExtensionMode,
+                                       orientationProvider: {
+                                        #if os(iOS) && !targetEnvironment(macCatalyst)
+                                        UIDevice.current.orientation.videoOrientation
+                                        #else
+                                        nil
+                                        #endif
+                                       },
+                                       sink: sink)
         case .opus:
             guard let engine = self.engine else {
                 throw PubSubFactoryError.cannotCreate(noAudioError)

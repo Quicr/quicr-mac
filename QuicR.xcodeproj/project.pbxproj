@@ -96,6 +96,8 @@
 		9B4A44E92DEAFB810058F5CD /* AppRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4A44E82DEAFB780058F5CD /* AppRecorder.swift */; };
 		9B4D8D382D916E0200F4FE66 /* ActiveSpeakerStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4D8D372D916E0200F4FE66 /* ActiveSpeakerStats.swift */; };
 		9B4D8D3A2D95ACFE00F4FE66 /* TimeAligned.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4D8D392D95ACFC00F4FE66 /* TimeAligned.swift */; };
+		9B5421A230BF194D003253E1 /* VideoEncodeStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B5421A130BF194D003253E1 /* VideoEncodeStage.swift */; };
+		9B5421A430BF194E003253E1 /* VideoEncodeStage+Measurement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B5421A330BF194E003253E1 /* VideoEncodeStage+Measurement.swift */; };
 		9B5EC6822D859775009A2872 /* LOCRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B5EC6812D85976D009A2872 /* LOCRegistry.swift */; };
 		9B5EC68B2D85B43F009A2872 /* TestMediaInterop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B5EC68A2D85B43C009A2872 /* TestMediaInterop.swift */; };
 		9B5EC68D2D85B927009A2872 /* VarInt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B5EC68C2D85B926009A2872 /* VarInt.swift */; };
@@ -367,6 +369,8 @@
 		9B4A44E82DEAFB780058F5CD /* AppRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRecorder.swift; sourceTree = "<group>"; };
 		9B4D8D372D916E0200F4FE66 /* ActiveSpeakerStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveSpeakerStats.swift; sourceTree = "<group>"; };
 		9B4D8D392D95ACFC00F4FE66 /* TimeAligned.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeAligned.swift; sourceTree = "<group>"; };
+		9B5421A130BF194D003253E1 /* VideoEncodeStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoEncodeStage.swift; sourceTree = "<group>"; };
+		9B5421A330BF194E003253E1 /* VideoEncodeStage+Measurement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VideoEncodeStage+Measurement.swift"; sourceTree = "<group>"; };
 		9B5EC6812D85976D009A2872 /* LOCRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LOCRegistry.swift; sourceTree = "<group>"; };
 		9B5EC68A2D85B43C009A2872 /* TestMediaInterop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestMediaInterop.swift; sourceTree = "<group>"; };
 		9B5EC68C2D85B926009A2872 /* VarInt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VarInt.swift; sourceTree = "<group>"; };
@@ -602,6 +606,7 @@
 				9BC53C9D2BFE0AA000BB39C6 /* VarianceCalculator+Measurement.swift */,
 				9B2807262F64269F00A8CE36 /* SwitchLatencyMeasurement.swift */,
 				9B2807282F64269F00A8CE36 /* ActivityTransitionMeasurement.swift */,
+				9B5421A330BF194E003253E1 /* VideoEncodeStage+Measurement.swift */,
 			);
 			path = Measurements;
 			sourceTree = "<group>";
@@ -987,6 +992,7 @@
 				9B9A7EB02F47B7D100C201EE /* AudioActivityStateMachine.swift */,
 				9B9A7EB22F47B7F700C201EE /* SharedVoiceActivityState.swift */,
 				9BF02E062F76BC0F00C9CC6F /* VideoVADTransition.swift */,
+				9B5421A130BF194D003253E1 /* VideoEncodeStage.swift */,
 			);
 			path = Publications;
 			sourceTree = "<group>";
@@ -1272,7 +1278,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "$SRCROOT/dependencies/build-qmedia-framework.sh\n";
+			shellScript = "#$SRCROOT/dependencies/build-qmedia-framework.sh\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -1350,6 +1356,7 @@
 				184912882A3A51FC00773D39 /* OpusSubscription.swift in Sources */,
 				9B87FB622A03B91E00C92DD1 /* SettingsView.swift in Sources */,
 				9B1F2C122C948ECE007548D1 /* TrackMeasurement.swift in Sources */,
+				9B5421A230BF194D003253E1 /* VideoEncodeStage.swift in Sources */,
 				FF2498B22A53575D00C6D66D /* PublicationFactory.swift in Sources */,
 				9B65D2CC2CE2398100901306 /* PlaytimeSettingsView.swift in Sources */,
 				9B3F86852C58F4B800B5B8BA /* CircularBuffer.swift in Sources */,
@@ -1434,6 +1441,7 @@
 				FFB8CBE529C148B70093C623 /* ActionPicker.swift in Sources */,
 				D7D156392AD73DE600B4E4F2 /* EncodedFrameBufferAllocator.mm in Sources */,
 				9BC070D52D2D3A8B00FE5B0E /* Subscription.swift in Sources */,
+				9B5421A430BF194E003253E1 /* VideoEncodeStage+Measurement.swift in Sources */,
 				18EC340D2A69CFD6004FE2EE /* VideoView.swift in Sources */,
 				9B4D8D382D916E0200F4FE66 /* ActiveSpeakerStats.swift in Sources */,
 				9BEC9D9A2B860DB800768EB6 /* ApplicationSEIs.swift in Sources */,
@@ -1516,7 +1524,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = R77C67VW87;
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1548,7 +1556,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = R77C67VW87;
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1722,7 +1730,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"Decimus/Preview Content\"";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = R77C67VW87;
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				ENABLE_PREVIEWS = YES;
 				FRAMEWORK_SEARCH_PATHS = "";
@@ -1802,7 +1810,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"Decimus/Preview Content\"";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = R77C67VW87;
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				ENABLE_PREVIEWS = YES;
 				FRAMEWORK_SEARCH_PATHS = "";
