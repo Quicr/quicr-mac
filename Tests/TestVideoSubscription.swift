@@ -8,6 +8,11 @@ import Synchronization
 import Testing
 @testable import QuicR
 
+private final class MockVideoSubscription: VideoSubscription, @unchecked Sendable {
+    override func setForwarding(_ enabled: Bool) {}
+    override func requestNewGroup() {}
+}
+
 extension VideoSubscription {
     func mockObject(groupId: UInt64,
                     objectId: UInt64,
@@ -94,50 +99,50 @@ struct TestVideoSubscription {
                                            submitter: nil,
                                            callEnded: ({}))
         try await controller.connect()
-        let subscription = try VideoSubscription(profile: .init(qualityProfile: "h264,width=1920,height=1080,fps=30,br=2000",
-                                                                expiry: [1],
-                                                                priorities: [1],
-                                                                namespace: namespace),
-                                                 config: .init(codec: .mock,
-                                                               bitrate: 2000,
-                                                               fps: 30,
-                                                               width: 1920,
-                                                               height: 1080,
-                                                               bitrateType: .average),
-                                                 participants: participants,
-                                                 metricsSubmitter: nil,
-                                                 videoBehaviour: .freeze,
-                                                 granularMetrics: true,
-                                                 jitterBufferConfig: jitterBufferConfig,
-                                                 simulreceive: simulreceive,
-                                                 variances: .init(expectedOccurrences: 0),
-                                                 endpointId: "",
-                                                 relayId: "",
-                                                 participantId: .init(1),
-                                                 joinDate: .now,
-                                                 activeSpeakerStats: activeSpeakerStats,
-                                                 controller: controller,
-                                                 verbose: true,
-                                                 cleanupTime: cleanupTime,
-                                                 subscriptionConfig: .init(joinConfig: .init(fetchUpperThreshold: fetchThreshold,
-                                                                                             newGroupUpperThreshold: ngThreshold),
-                                                                           calculateLatency: false,
-                                                                           mediaInterop: false,
-                                                                           decodeQueueSize: 2),
-                                                 sframeContext: nil,
-                                                 wifiScanDetector: nil,
-                                                 videoPipelineEvent: videoPipelineEvent,
-                                                 publisherInitiated: false,
-                                                 callback: { subscription, details in
-                                                    callback?(subscription, details)
-                                                 },
-                                                 statusChanged: { subscription, status in
-                                                    statusChanged?(subscription, status)
-                                                 },
-                                                 handlerStopped: { subscription in
-                                                    handlerStopped?(subscription)
-                                                 },
-                                                 onDecodedImage: onDecodedImage)
+        let subscription = try MockVideoSubscription(profile: .init(qualityProfile: "h264,width=1920,height=1080,fps=30,br=2000",
+                                                                    expiry: [1],
+                                                                    priorities: [1],
+                                                                    namespace: namespace),
+                                                     config: .init(codec: .mock,
+                                                                   bitrate: 2000,
+                                                                   fps: 30,
+                                                                   width: 1920,
+                                                                   height: 1080,
+                                                                   bitrateType: .average),
+                                                     participants: participants,
+                                                     metricsSubmitter: nil,
+                                                     videoBehaviour: .freeze,
+                                                     granularMetrics: true,
+                                                     jitterBufferConfig: jitterBufferConfig,
+                                                     simulreceive: simulreceive,
+                                                     variances: .init(expectedOccurrences: 0),
+                                                     endpointId: "",
+                                                     relayId: "",
+                                                     participantId: .init(1),
+                                                     joinDate: .now,
+                                                     activeSpeakerStats: activeSpeakerStats,
+                                                     controller: controller,
+                                                     verbose: true,
+                                                     cleanupTime: cleanupTime,
+                                                     subscriptionConfig: .init(joinConfig: .init(fetchUpperThreshold: fetchThreshold,
+                                                                                                 newGroupUpperThreshold: ngThreshold),
+                                                                               calculateLatency: false,
+                                                                               mediaInterop: false,
+                                                                               decodeQueueSize: 2),
+                                                     sframeContext: nil,
+                                                     wifiScanDetector: nil,
+                                                     videoPipelineEvent: videoPipelineEvent,
+                                                     publisherInitiated: false,
+                                                     callback: { subscription, details in
+                                                        callback?(subscription, details)
+                                                     },
+                                                     statusChanged: { subscription, status in
+                                                        statusChanged?(subscription, status)
+                                                     },
+                                                     handlerStopped: { subscription in
+                                                        handlerStopped?(subscription)
+                                                     },
+                                                     onDecodedImage: onDecodedImage)
         // Simulate the subscribe OK that would set this in production.
         subscription.supportNewGroupRequest(true)
         return subscription
