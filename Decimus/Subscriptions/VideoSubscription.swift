@@ -352,7 +352,7 @@ class VideoSubscription: Subscription, @unchecked Sendable {
 
         // When we pause, reset the state machine.
         try! self.stateMachine.transition(to: .startup) // swiftlint:disable:this force_try
-        super.pause()
+        self.setForwarding(false)
         self.logger.info("Paused")
     }
 
@@ -362,8 +362,16 @@ class VideoSubscription: Subscription, @unchecked Sendable {
         guard !self.stopped else { return }
         assert(self.paused, "Resume called when not paused")
         self.paused = false
-        super.resume()
+        self.setForwarding(true)
         self.logger.info("Resumed")
+    }
+
+    func setForwarding(_ enabled: Bool) {
+        if enabled {
+            super.resume()
+        } else {
+            super.pause()
+        }
     }
 
     /// Stop the renderer owned by this subscription.
