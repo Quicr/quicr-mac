@@ -100,7 +100,7 @@ struct ObservableSubscriptionSetDetails: View {
                     _ = try self.controller.subscribe(set: self.observable,
                                                       profile: manifestSubscription,
                                                       factory: self.factory,
-                                                      publisherInitiated: nil)
+                                                      publisherInitiated: false)
                 } catch {
                     self.logger.error("Failed to subscribe: \(error.localizedDescription)")
                 }

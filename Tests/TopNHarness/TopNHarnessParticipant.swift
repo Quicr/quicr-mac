@@ -146,7 +146,7 @@ final class TopNHarnessParticipant {
                                       maxTracksSelected: UInt64(self.configuration.topN),
                                       timeout: self.configuration.filterTimeoutMilliseconds)
         let namespaceHandler = QSubscribeNamespaceHandler(namespacePrefix: prefix,
-                                                          trackFilter: filter) { _, _, _ in }
+                                                          trackFilter: filter) { _, _ in }
         self.receiveContext = .init(controller: controller,
                                     subscriptionFactory: factory,
                                     namespaceHandler: namespaceHandler)
@@ -252,14 +252,12 @@ final class TopNHarnessParticipant {
                                            sourceID: "topn-\(remote.rawValue)-video", label: "Top-N synthetic video",
                                            participantId: ParticipantId(UInt32(self.configuration.participants.firstIndex(of: remote)! + 1)),
                                            profileSet: .init(type: "video", profiles: [profile]))
-        let pubDetails = MoqCallController.PublisherInitiatedDetails(trackAlias: attributes.trackAlias,
-                                                                     requestId: attributes.newGroupRequestId)
         if receiveContext.controller.getSubscriptionSet(details.sourceID) != nil {
             try? receiveContext.controller.unsubscribeToSet(details.sourceID)
         }
         let set = try? receiveContext.controller.subscribeToSet(details: details,
                                                                 factory: receiveContext.subscriptionFactory,
-                                                                subscribeType: .publisherInitiated(pubDetails))
+                                                                subscribeType: .publisherInitiated)
         guard let set,
               let subscription = receiveContext.controller.getSubscriptions(set).last else {
             return self.rejectRemote(remote, reason: "subscription creation failed")

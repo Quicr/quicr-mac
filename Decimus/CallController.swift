@@ -282,14 +282,13 @@ final class MoqCallController: QClientCallbacks, Sendable {
     enum SubscribeType {
         case setOnly
         case subscribe
-        case publisherInitiated(PublisherInitiatedDetails)
+        case publisherInitiated
     }
 
     /// Subscribe to a logically related set of subscriptions.
     /// - Parameter details: The details of the subscription set.
     /// - Parameter factory: Factory to create subscription handlers from.
-    /// - Parameter subscribe: True to actually subscribe to the contained handlers. False to create a placeholder set.
-    /// - Parameter publisherInitiated: If publisher initiated, the details of that publish.
+    /// - Parameter subscribeType: Whether to create a placeholder, subscribe, or prepare an inbound PUBLISH handler.
     /// - Returns: The created ``SubscriptionSet``.
     /// - Throws: ``MoqCallControllerError/notConnected`` if not connected. Otherwise, error from factory.
     @discardableResult
@@ -303,22 +302,7 @@ final class MoqCallController: QClientCallbacks, Sendable {
                                      endpointId: self.endpointUri,
                                      relayId: serverId!)
 
-        // Determine what to do.
-        let pubDetails: PublisherInitiatedDetails?
-        let subscribe: Bool
-        switch subscribeType {
-        case .setOnly:
-            pubDetails = nil
-            subscribe = false
-        case .subscribe:
-            pubDetails = nil
-            subscribe = true
-        case .publisherInitiated(let value):
-            pubDetails = value
-            subscribe = true
-        }
-
-        if subscribe {
+        if subscribeType != .setOnly {
             var count = 0
             for profile in details.profileSet.profiles {
                 let original = profile
@@ -335,7 +319,7 @@ final class MoqCallController: QClientCallbacks, Sendable {
                     _ = try self.subscribe(set: set,
                                            profile: profile,
                                            factory: factory,
-                                           publisherInitiated: pubDetails)
+                                           publisherInitiated: subscribeType == .publisherInitiated)
                     count += 1
                 } catch let error as PubSubFactoryError {
                     self.logger.warning("[\(set.sourceId)] (\(profile.namespace)) Couldn't create subscription: " +
@@ -345,11 +329,6 @@ final class MoqCallController: QClientCallbacks, Sendable {
         }
         self.state.withLock { $0.subscriptions[details.sourceID] = set }
         return set
-    }
-
-    struct PublisherInitiatedDetails {
-        let trackAlias: UInt64
-        let requestId: UInt64
     }
 
     /// Subscribe to a specific track and add it to an existing subscription set.
@@ -362,7 +341,7 @@ final class MoqCallController: QClientCallbacks, Sendable {
     func subscribe(set: SubscriptionSet,
                    profile: Profile,
                    factory: SubscriptionFactory,
-                   publisherInitiated: PublisherInitiatedDetails?) throws -> Subscription {
+                   publisherInitiated: Bool) throws -> Subscription {
         let (connected, serverId) = self.state.withLock { ($0.connected, $0.serverId) }
         guard connected else { throw MoqCallControllerError.notConnected }
         let subscription = try factory.create(set: set,
@@ -370,15 +349,14 @@ final class MoqCallController: QClientCallbacks, Sendable {
                                               codecFactory: CodecFactoryImpl(),
                                               endpointId: self.endpointUri,
                                               relayId: serverId!,
-                                              publisherInitiated: publisherInitiated != nil)
-        if let publisherInitiated {
-            subscription.setReceivedTrackAlias(publisherInitiated.trackAlias)
-            subscription.setRequestId(publisherInitiated.requestId)
-        } else {
+                                              publisherInitiated: publisherInitiated)
+        if !publisherInitiated {
             subscription.setRendezvousTimeout(self.rendezvousTimeoutMs)
         }
         try set.addHandler(subscription)
-        self.client.subscribeTrack(withHandler: subscription)
+        if !publisherInitiated {
+            self.client.subscribeTrack(withHandler: subscription)
+        }
         return subscription
     }
 

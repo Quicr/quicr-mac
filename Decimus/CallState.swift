@@ -470,9 +470,9 @@ class CallState: ObservableObject, Equatable { // swiftlint:disable:this type_bo
                 let handler = QSubscribeNamespaceHandler(
                     namespacePrefix: prefix,
                     trackFilter: trackFilter,
-                    statusChangedCallback: { [weak self] status, errorCode, namespacePrefix in
+                    statusChangedCallback: { [weak self] status, namespacePrefix in
                         self?.logger.info(
-                            "[demo/\(mediaType)] Subscribe namespace status: \(status), error: \(errorCode), prefix: \(namespacePrefix)")
+                            "[demo/\(mediaType)] Subscribe namespace status: \(status), prefix: \(namespacePrefix)")
                     })
                 do {
                     try controller.subscribeNamespace(handler)
@@ -580,8 +580,8 @@ class CallState: ObservableObject, Equatable { // swiftlint:disable:this type_bo
                                                                from: Data(self.subscribeNamespaceAccept.utf8)) {
                 self.subscriptionNamespaceAcceptParsed = NamespacePrefix(acceptNamespace)
                 let handler = QSubscribeNamespaceHandler(namespacePrefix: NamespacePrefix(namespaceTuple),
-                                                         statusChangedCallback: { [weak self] status, errorCode, namespacePrefix in
-                                                            self?.logger.info("[\(namespacePrefix)] Subscribe namespace status changed: \(status), errorCode: \(errorCode)")
+                                                         statusChangedCallback: { [weak self] status, namespacePrefix in
+                                                            self?.logger.info("[\(namespacePrefix)] Subscribe namespace status changed: \(status)")
                                                          })
                 do {
                     try controller.subscribeNamespace(handler)
@@ -708,8 +708,8 @@ class CallState: ObservableObject, Equatable { // swiftlint:disable:this type_bo
                 nil
             }
             let handler = QSubscribeNamespaceHandler(namespacePrefix: prefix,
-                                                     trackFilter: filter) { [weak self] status, errorCode, namespacePrefix in
-                self?.logger.info("[nab] \(namespacePrefix) Status: \(status) \(errorCode)")
+                                                     trackFilter: filter) { [weak self] status, namespacePrefix in
+                self?.logger.info("[nab] \(namespacePrefix) Status: \(status)")
             }
             do {
                 try controller.subscribeNamespace(handler)

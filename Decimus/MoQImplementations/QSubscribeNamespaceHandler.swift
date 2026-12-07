@@ -6,7 +6,6 @@ import Foundation
 /// Protocol describing MoQ subscribe-namespace capability.
 protocol MoQSubscribeNamespaceHandler: AnyObject, Sendable {
     typealias StatusCallback = @Sendable (_ status: QSubscribeNamespaceHandlerStatus,
-                                          _ errorCode: QSubscribeNamespaceErrorCode,
                                           _ namespacePrefix: NamespacePrefix) -> Void
 
     /// Callback invoked when the subscribe-namespace status changes.
@@ -45,7 +44,7 @@ final class QSubscribeNamespaceHandler: NSObject, MoQSubscribeNamespaceHandler, 
         self.handler.setCallbacks(self)
     }
 
-    func statusChanged(_ status: QSubscribeNamespaceHandlerStatus, errorCode: QSubscribeNamespaceErrorCode) {
-        self.statusChangedCallback(status, errorCode, self.namespacePrefix)
+    func statusChanged(_ status: QSubscribeNamespaceHandlerStatus) {
+        self.statusChangedCallback(status, self.namespacePrefix)
     }
 }

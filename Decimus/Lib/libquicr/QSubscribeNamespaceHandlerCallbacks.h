@@ -23,10 +23,6 @@ typedef struct QPublishAttributes {
     bool dynamicGroups;
 } QPublishAttributes;
 
-typedef NS_ENUM(uint8_t, QSubscribeNamespaceErrorCode) {
-    kQSubscribeNamespaceErrorCodeOK,
-};
-
 typedef NS_ENUM(uint8_t, QSubscribeNamespaceHandlerStatus) {
     kQSubscribeNamespaceHandlerStatusOk,
     kQSubscribeNamespaceHandlerStatusNotSubscribed,
@@ -34,8 +30,7 @@ typedef NS_ENUM(uint8_t, QSubscribeNamespaceHandlerStatus) {
 };
 
 @protocol QSubscribeNamespaceHandlerCallbacks
-- (void)statusChanged:(QSubscribeNamespaceHandlerStatus)status
-            errorCode:(QSubscribeNamespaceErrorCode)errorCode;
+- (void)statusChanged:(QSubscribeNamespaceHandlerStatus)status;
 @end
 
 #endif /* QSubscribeNamespaceHandlerCallbacks_h */

@@ -6,7 +6,6 @@
 #import "QClientObjC.h"
 #include <memory>
 #include <iostream>
-#include <map>
 #include "TransportConfig.h"
 #include "quicr/handlers/subscribe_namespace_handler.h"
 
@@ -202,7 +201,7 @@ static quicr::PublishOkAttributes convertOk(QPublishOkAttributes attributes) {
                    tfn: (id<QFullTrackName> _Nonnull) tfn
               response: (QPublishResponse) response
                handler: (QSubscribeTrackHandlerObjC* _Nullable) handler {
-    qClientCallbacks->ResolvePublish(requestId,
+    qClientCallbacks->ResolvePublish({connectionHandle, requestId},
                                      convertOk(attributes),
                                      std::static_pointer_cast<quicr::SubscribeTrackHandler>(handler ? handler->handlerPtr : nullptr),
                                      response.ok);
@@ -321,8 +320,8 @@ void QClient::SetCallbacks(id<QClientCallbacks> callbacks)
 }
 
 quicr::Reply<const quicr::PublishResponse, quicr::PublishErrorCode> QClient::PublishReceived(
-  const std::shared_ptr<quicr::Session>&,
-  const std::uint64_t request_id,
+  const std::shared_ptr<quicr::Session>& session,
+  const quicr::RequestInfo& request,
   const quicr::PublishAttributes& publish_attributes,
   std::weak_ptr<quicr::SubscribeNamespaceHandler> sub_ns_handler)
 {
@@ -332,7 +331,7 @@ quicr::Reply<const quicr::PublishResponse, quicr::PublishErrorCode> QClient::Pub
     }
 
     return PublishReply::Defer(
-      [this, request_id, publish_attributes, sub_ns_handler](PublishReply::CompletionType&& completion) {
+      [this, session, request, publish_attributes, sub_ns_handler](PublishReply::CompletionType&& completion) {
           id<QClientCallbacks> callbacks = _callbacks;
           if (!callbacks) {
               completion(quicr::Unexpected<quicr::Error<quicr::PublishErrorCode>>(
@@ -341,7 +340,8 @@ quicr::Reply<const quicr::PublishResponse, quicr::PublishErrorCode> QClient::Pub
           }
           {
               std::lock_guard lock(pending_publishes_mutex_);
-              pending_publishes_.emplace(request_id, std::move(completion));
+              pending_publishes_.emplace(
+                request, PendingPublish { session, publish_attributes, std::move(completion) });
           }
 
           @autoreleasepool {
@@ -351,8 +351,8 @@ quicr::Reply<const quicr::PublishResponse, quicr::PublishErrorCode> QClient::Pub
                   auto* qHandler = static_cast<QSubscribeNamespaceHandler*>(locked.get());
                   objcHandler = qHandler->GetObjCWrapper();
               }
-              [callbacks publishReceived: 0
-                               requestId:request_id
+              [callbacks publishReceived:request.connection_id
+                               requestId:request.request_id
                                      tfn:ftnConvert(publish_attributes.track_full_name)
                               attributes:convert(publish_attributes)
                             subNsHandler:objcHandler];
@@ -360,39 +360,47 @@ quicr::Reply<const quicr::PublishResponse, quicr::PublishErrorCode> QClient::Pub
       });
 }
 
-void QClient::ResolvePublish(const uint64_t request_id,
+void QClient::ResolvePublish(const quicr::RequestInfo& request,
                              const quicr::PublishOkAttributes& attributes,
                              std::shared_ptr<quicr::SubscribeTrackHandler> handler,
                              const bool accepted)
 {
-    PublishReply::CompletionType completion;
-    {
+    auto pending = [&] {
         std::lock_guard lock(pending_publishes_mutex_);
-        const auto it = pending_publishes_.find(request_id);
-        if (it == pending_publishes_.end()) {
-            return;
-        }
-        completion = std::move(it->second);
-        pending_publishes_.erase(it);
+        return pending_publishes_.extract(request);
+    }();
+    if (pending.empty()) {
+        return;
     }
 
-    if (accepted) {
-        completion(quicr::PublishResponse { attributes, std::move(handler) });
-    } else {
+    const auto& [weak_session, publish_attributes, completion] = pending.mapped();
+    if (!accepted) {
         completion(quicr::Unexpected<quicr::Error<quicr::PublishErrorCode>>(
           quicr::PublishErrorCode::kInternalError, "Publish rejected by application"));
+        return;
     }
+
+    if (handler) {
+        const auto session = weak_session.lock();
+        if (!session) {
+            completion(quicr::Unexpected<quicr::Error<quicr::PublishErrorCode>>(
+              quicr::PublishErrorCode::kInternalError, "Client disconnected"));
+            return;
+        }
+        session->BindSubscriberTrack(request, publish_attributes, handler);
+    }
+    completion(quicr::PublishResponse { attributes });
 }
 
 void QClient::CancelPendingPublishes()
 {
-    std::unordered_map<uint64_t, PublishReply::CompletionType> pending;
+    decltype(pending_publishes_) pending;
     {
         std::lock_guard lock(pending_publishes_mutex_);
         pending.swap(pending_publishes_);
     }
-    for (const auto& [_, completion] : pending) {
-        completion(quicr::Unexpected<quicr::Error<quicr::PublishErrorCode>>(
+    for (const auto& [_, publish] : pending) {
+        publish.completion(quicr::Unexpected<quicr::Error<quicr::PublishErrorCode>>(
           quicr::PublishErrorCode::kInternalError, "Client disconnected"));
     }
 }
