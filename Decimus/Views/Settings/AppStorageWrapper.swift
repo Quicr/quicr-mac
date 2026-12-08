@@ -54,6 +54,8 @@ enum VADTuningProfile: String, CaseIterable, Identifiable {
 }
 
 enum AppSettings {
+    static let maxConnections = AppSetting(key: "maxConnections", defaultValue: QClientObjC.defaultMaxConnections())
+    static let maxConnectionsRange = 1...Int(Int32.max)
     static let rendezvousTimeout = AppSetting(key: "rendezvousTimeoutSeconds", defaultValue: 30)
     static let verbose = AppSetting(key: "verbose", defaultValue: false)
     static let recording = AppSetting(key: "recordCall", defaultValue: false)

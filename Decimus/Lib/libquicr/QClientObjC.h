@@ -80,6 +80,8 @@ NS_SWIFT_SENDABLE
 #endif
 }
 
++ (size_t)defaultMaxConnections;
+
 - (nonnull instancetype)initWithConfig:(QClientConfig)config;
 
 @end
