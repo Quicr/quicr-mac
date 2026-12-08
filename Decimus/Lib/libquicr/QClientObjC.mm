@@ -74,6 +74,11 @@ static quicr::PublishOkAttributes convertOk(QPublishOkAttributes attributes) {
 
 @implementation QClientObjC : NSObject
 
++ (size_t)defaultMaxConnections
+{
+    return quicr::TransportConfig{}.max_connections;
+}
+
 -(id)initWithConfig: (QClientConfig) config
 {
     qClientConfig.connect_uri = std::string(config.connectUri);

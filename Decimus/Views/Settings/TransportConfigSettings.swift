@@ -4,6 +4,9 @@
 import SwiftUI
 
 struct TransportConfigSettings: View {
+    @AppStorage(AppSettings.maxConnections.key)
+    private var maxConnections: Int = AppSettings.maxConnections.defaultValue
+
     @Binding var quicCwinMinimumKiB: UInt64
     @Binding var maxStreamCount: UInt64
     @Binding var timeQueueTTL: Int
@@ -42,6 +45,12 @@ struct TransportConfigSettings: View {
             NumberView(value: self.$maxStreamCount,
                        formatStyle: IntegerFormatStyle<UInt64>.number.grouping(.never),
                        name: "Count")
+        }
+        LabeledContent("Max Connections") {
+            NumberView(value: self.$maxConnections,
+                       formatStyle: .number.grouping(.never),
+                       name: "Connections",
+                       range: AppSettings.maxConnectionsRange)
         }
         LabeledContent("Time Queue RX Size") {
             NumberView(value: self.$timeQueueTTL,

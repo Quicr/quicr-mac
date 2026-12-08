@@ -106,6 +106,9 @@ class CallState: ObservableObject, Equatable { // swiftlint:disable:this type_bo
     @AppStorage("subscriptionConfig")
     private(set) var subscriptionConfig: AppStorageWrapper<SubscriptionConfig> = .init(value: .init())
 
+    @AppStorage(AppSettings.maxConnections.key)
+    private var maxConnections: Int = AppSettings.maxConnections.defaultValue
+
     @AppStorage(AppSettings.rendezvousTimeout.key)
     private var rendezvousTimeout: Int = AppSettings.rendezvousTimeout.defaultValue
 
@@ -764,6 +767,8 @@ class CallState: ObservableObject, Equatable { // swiftlint:disable:this type_bo
         qLogPath = .documentsDirectory
         #endif
         let subConfig = self.subscriptionConfig.value
+        let maxConnections = AppSettings.maxConnectionsRange.contains(self.maxConnections)
+            ? self.maxConnections : AppSettings.maxConnections.defaultValue
         return qLogPath.path.withCString { qLogPath in
             let tConfig = TransportConfig(tls_cert_filename: nil,
                                           tls_key_filename: nil,
@@ -779,7 +784,7 @@ class CallState: ObservableObject, Equatable { // swiftlint:disable:this type_bo
                                           congestion_control: subConfig.congestionControl.transportValue,
                                           quic_qlog_path: subConfig.enableQlog ? qLogPath : nil,
                                           quic_priority_limit: subConfig.quicPriorityLimit,
-                                          max_connections: 1,
+                                          max_connections: maxConnections,
                                           ssl_keylog: false,
                                           socket_buffer_size: 1_000_000)
             let config = ClientConfig(connectUri: self.config.address,

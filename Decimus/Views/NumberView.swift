@@ -11,6 +11,7 @@ struct NumberView<T: FixedWidthInteger>: View {
     @Binding var value: T
     let formatStyle: IntegerFormatStyle<T>
     let name: String
+    var range: ClosedRange<T> = T.min...T.max
     @State private var text: String = ""
     @State private var errorText: String?
 
@@ -30,6 +31,8 @@ struct NumberView<T: FixedWidthInteger>: View {
                             self.errorText = "\(self.name) must be a number"
                         case .tooLarge:
                             self.errorText = "\(self.name) is too large"
+                        case .tooSmall:
+                            self.errorText = "\(self.name) is too small"
                         case .valid(let parsed):
                             self.value = parsed
                             self.errorText = nil
@@ -59,6 +62,7 @@ struct NumberView<T: FixedWidthInteger>: View {
         case empty
         case nan
         case tooLarge
+        case tooSmall
         case valid(T)
     }
 
@@ -93,6 +97,8 @@ struct NumberView<T: FixedWidthInteger>: View {
 
         // Valid!
         let parsed = try T(value, format: self.formatStyle)
+        guard parsed >= self.range.lowerBound else { return .tooSmall }
+        guard parsed <= self.range.upperBound else { return .tooLarge }
         return .valid(parsed)
     }
 }

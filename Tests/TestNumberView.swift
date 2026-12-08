@@ -7,6 +7,19 @@ import XCTest
 typealias View = NumberView<UInt16>
 
 final class TestNumberView: XCTestCase {
+    func testConnectionCountRange() throws {
+        let view = NumberView(value: .constant(AppSettings.maxConnections.defaultValue),
+                              formatStyle: .number.grouping(.never),
+                              name: "Connections",
+                              range: AppSettings.maxConnectionsRange)
+
+        XCTAssertEqual(try view.validate("0"), .tooSmall)
+        XCTAssertEqual(try view.validate("1"), .valid(1))
+        XCTAssertEqual(try view.validate("2147483648"), .tooLarge)
+        XCTAssertEqual(try view.validate(String(AppSettings.maxConnections.defaultValue)),
+                       .valid(AppSettings.maxConnections.defaultValue))
+    }
+
     func testValidation() throws {
         typealias View = NumberView<UInt16>
         let view = View(value: .constant(0), formatStyle: IntegerFormatStyle<UInt16>.number.grouping(.never), name: "Size")
